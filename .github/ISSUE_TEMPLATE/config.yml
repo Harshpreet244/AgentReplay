@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/ritankarsaha/AgentReplay/discussions
+    about: Ask usage questions and share ideas in Discussions.
+  - name: Report a security vulnerability
+    url: https://github.com/ritankarsaha/AgentReplay/security/advisories/new
+    about: Private reporting only. Please do not open a public issue.

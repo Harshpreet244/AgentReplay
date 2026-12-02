@@ -28,3 +28,27 @@ PROGRESS-HACKATHON.md
 
 # Local blob store for screenshots/HTML captured by the control plane
 .agentreplay/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Tooling caches and local agent-skill locks
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+skills-lock.json
+
+# Node (web/ also has its own .gitignore)
+node_modules/
+.next/
+*.tsbuildinfo
+
+# Local databases / dumps / private key material
+*.sqlite3
+*.db
+*.pem
+*.key

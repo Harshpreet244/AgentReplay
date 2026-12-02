@@ -1,0 +1,14 @@
+# Allow-list for known-fake fixtures so real leaks stay loud.
+title = "AgentReplay gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake credentials used by redaction tests and placeholders"
+paths = [
+  '''tests/test_claude_code\.py''',
+  '''tests/test_e2e_bring_your_own_agent\.py''',
+  '''examples/byo_agent/agent\.py''',
+  '''\.env\.example$''',
+]

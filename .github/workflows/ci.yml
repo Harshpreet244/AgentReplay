@@ -1,9 +1,14 @@
 name: CI
 
+# Security model: PRs use `pull_request` (never `pull_request_target`), so fork
+# PRs get a read-only token and NO secrets. Repo setting "Require approval for
+# all outside collaborators" (Settings -> Actions -> General) makes a maintainer
+# approve every fork run before it starts; see CONTRIBUTING.md.
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -15,6 +20,7 @@ concurrency:
 jobs:
   sdk:
     name: SDK (py${{ matrix.python }})
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -23,6 +29,8 @@ jobs:
         python: ["3.9", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
@@ -34,10 +42,13 @@ jobs:
 
   package:
     name: SDK package
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -57,10 +68,13 @@ jobs:
 
   frameworks:
     name: Framework adapters (CrewAI, LiteLLM, OpenAI Agents)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -69,6 +83,7 @@ jobs:
 
   ingest:
     name: Ingest API (py${{ matrix.python }})
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -77,6 +92,8 @@ jobs:
         python: ["3.11", "3.12"] # 3.11 is the production image (ingest/Dockerfile)
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
@@ -91,10 +108,13 @@ jobs:
 
   demo:
     name: Demo, cold start from the recording
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -108,6 +128,7 @@ jobs:
 
   web:
     name: Web viewer
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -115,6 +136,8 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -130,7 +153,7 @@ jobs:
   ci-ok:
     name: CI passed
     if: always()
-    needs: [sdk, package, ingest, demo, web]
+    needs: [sdk, package, frameworks, ingest, demo, web]
     runs-on: ubuntu-24.04
     steps:
       - run: |

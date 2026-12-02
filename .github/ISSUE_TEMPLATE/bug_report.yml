@@ -1,0 +1,60 @@
+name: Bug report
+description: Something isn't working as documented
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Do not include API keys, tokens or real trace data.**
+        Security issues: use [private reporting](../security/advisories/new), not this form.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options: [SDK / recorder, Replay / test generation, CLI, Ingest API, Web viewer, GitHub Action (gate), Docs, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Smallest code or steps that trigger it. A repo link or snippet is ideal.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / traceback
+      description: Redact any secrets. Output of `agentreplay doctor` helps.
+      render: shell
+  - type: input
+    id: version
+    attributes:
+      label: AgentReplay version
+      placeholder: "agentreplay --version"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "OS, Python/Node version, framework (LangGraph/CrewAI/raw), provider"
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and this isn't a duplicate
+          required: true
+        - label: I removed all secrets and personal data from this report
+          required: true

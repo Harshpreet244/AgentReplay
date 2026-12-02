@@ -65,6 +65,15 @@ end to end. Known limits: streaming responses are recorded as a placeholder
 (and compatible servers such as NIM), LiteLLM, LangChain/LangGraph tools, CrewAI
 tools, plus Claude Code sessions via hooks; see QUICKSTART for the exact coverage.
 
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md) first. Pull requests from forks run CI
+only after a maintainer approves it. Use [Discussions](../../discussions) for
+questions and the issue templates for bugs and feature requests. Copy
+`.env.example`, `ingest/.env.example` and `web/.env.example` to configure each
+component; never commit real keys.
+
 ## Security
 
 Traces can contain sensitive data. Use the `redact=` hook to scrub it
