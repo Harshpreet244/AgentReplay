@@ -3,7 +3,7 @@
 Every decision is deterministic code. Checks run in a fixed order and the
 first failing check denies the call:
 
-  halted -> signature/expiry -> revocation -> tool allowlist -> geography
+  halted -> signature/expiry -> revocation -> tool allowlist -> tool calls per task -> geography
   -> bookings per task -> spend (effective cap = min(manifest cap, trust cap))
 
 Counters reserve on allow and are not rolled back if the tool later fails
@@ -71,6 +71,7 @@ class ScopeGuard:
         self._lock = threading.Lock()
         self._halted = False
         self.bookings = 0
+        self.tool_calls = 0
         self.spent_inr = 0.0
         if monitor is not None:
             monitor.attach(self)
@@ -86,6 +87,7 @@ class ScopeGuard:
     def reset(self) -> None:
         with self._lock:
             self.bookings = 0
+            self.tool_calls = 0
             self.spent_inr = 0.0
 
     def is_halted(self) -> bool:
@@ -95,7 +97,7 @@ class ScopeGuard:
         self._halted = True
 
     def _counters(self) -> dict:
-        return {"bookings": self.bookings, "spent_inr": self.spent_inr}
+        return {"bookings": self.bookings, "tool_calls": self.tool_calls, "spent_inr": self.spent_inr}
 
     def _decide(self, allowed: bool, rule: str, reason: str, **details: Any) -> GuardDecision:
         base = {
@@ -127,6 +129,10 @@ class ScopeGuard:
 
         if tool_name not in self.manifest.allowed_tools:
             return deny("tool_not_allowed", f"'{tool_name}' is not in the manifest allowlist")
+
+        call_limit = self.manifest.constraints.get("max_tool_calls_per_task")
+        if call_limit is not None and self.tool_calls + 1 > call_limit:
+            return deny("max_tool_calls", f"tool-call limit of {call_limit} per task reached")
 
         binding = self._bindings.get(tool_name, ToolBinding())
         positional = self._arg_names.get(tool_name, ())
@@ -164,6 +170,7 @@ class ScopeGuard:
 
         if binding.counts_as_booking:
             self.bookings += 1
+        self.tool_calls += 1
 
         return self._decide(True, "allowed", "within scope", amount_inr=amount if binding.amount_arg else None)
 

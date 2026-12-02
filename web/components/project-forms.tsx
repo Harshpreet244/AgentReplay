@@ -23,13 +23,13 @@ export function CreateProjectForm({ firstProject }: { firstProject: boolean }) {
           name="name"
           required
           maxLength={80}
-          placeholder={firstProject ? "e.g. Support agent" : "New project name"}
-          aria-label="Project name"
+          placeholder={firstProject ? "e.g. support-bot" : "Agent name"}
+          aria-label="Agent name"
           className="h-8 min-w-56 flex-1 rounded-md border border-border bg-background px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         />
         <Button type="submit" disabled={pending}>
           {pending ? <Loader2 className="animate-spin" /> : <Plus />}
-          Create project
+          Register agent
         </Button>
       </form>
       {state.status === "error" && (

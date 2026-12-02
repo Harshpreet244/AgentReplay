@@ -213,7 +213,7 @@ export async function ingestWrite<T>(
   path: string,
   scope: ViewerScope | null,
   body?: unknown,
-  method: "POST" | "DELETE" = "POST"
+  method: "POST" | "DELETE" | "PATCH" = "POST"
 ): Promise<T> {
   const { baseUrl, serviceToken } = getConfig();
   const headers = scope
@@ -290,6 +290,123 @@ export function postGenerateTest(
     scope,
     { entrypoint }
   );
+}
+
+export interface RegressionCaseRef {
+  id: string;
+  title: string;
+  entrypoint: string;
+  priority: string;
+  status: string;
+}
+
+export function postRegressionCase(
+  scope: ViewerScope,
+  runId: string,
+  entrypoint: string,
+  priority: string
+): Promise<RegressionCaseRef> {
+  return ingestWrite<RegressionCaseRef>("/v1/regression-cases", scope, {
+    run_id: runId,
+    entrypoint,
+    priority,
+  });
+}
+
+export function patchRegressionCaseStatus(
+  scope: ViewerScope,
+  caseId: string,
+  status: string
+): Promise<RegressionCaseRef> {
+  return ingestWrite<RegressionCaseRef>(
+    `/v1/regression-cases/${encodeURIComponent(caseId)}`,
+    scope,
+    { status },
+    "PATCH"
+  );
+}
+
+export interface HourBucketOut {
+  hour_start: string;
+  spans: number;
+  llm_calls: number;
+  tool_calls: number;
+  error_spans: number;
+  runs: number;
+}
+
+export interface HoursOut {
+  buckets: HourBucketOut[];
+  scanned_spans: number;
+  truncated: boolean;
+}
+
+export interface HourRunOut {
+  run_id: string;
+  status: RunStatus;
+  agent_version: string | null;
+  framework: string | null;
+  failure_class: string | null;
+  spans: number;
+  error_spans: number;
+  first_at: string;
+  last_at: string;
+}
+
+export interface BreakdownItemOut {
+  type: string;
+  name: string;
+  count: number;
+  errors: number;
+  avg_ms: number;
+  max_ms: number;
+}
+
+export interface HourErrorOut {
+  span_id: string;
+  run_id: string;
+  type: string;
+  name: string;
+  at: string;
+  error: { type?: string; message?: string };
+}
+
+export interface WindowOut {
+  start: string;
+  end: string;
+  spans: number;
+  llm_calls: number;
+  tool_calls: number;
+  error_spans: number;
+  runs: HourRunOut[];
+  breakdown: BreakdownItemOut[];
+  errors: HourErrorOut[];
+  per_minute: number[];
+  scanned_spans: number;
+  truncated: boolean;
+}
+
+/** Per-hour span counts for [startMs, endMs), bucketed on the viewer's local hours. */
+export function getActivityHours(
+  scope: ViewerScope,
+  startMs: number,
+  endMs: number,
+  tzOffsetMinutes: number
+): Promise<HoursOut> {
+  const q = new URLSearchParams({
+    start: new Date(startMs).toISOString(),
+    end: new Date(endMs).toISOString(),
+    tz_offset_minutes: String(tzOffsetMinutes),
+  });
+  return ingestFetch<HoursOut>(`/v1/activity/hours?${q}`, scope);
+}
+
+export function getActivityWindow(scope: ViewerScope, startMs: number, endMs: number): Promise<WindowOut> {
+  const q = new URLSearchParams({
+    start: new Date(startMs).toISOString(),
+    end: new Date(endMs).toISOString(),
+  });
+  return ingestFetch<WindowOut>(`/v1/activity/window?${q}`, scope);
 }
 
 export async function getLoginEvents(limit = 50): Promise<LoginEventOut[]> {

@@ -2,7 +2,8 @@
 
 ## 1. Get an API key
 
-Sign in to the dashboard with Google → **Projects** → create a project. Copy the
+Sign in to the dashboard with Google → **My agents** → **Register agent** (name it, e.g.
+`support-bot`). Each registered agent gets its own key and its own dashboard. Copy the
 API key immediately: only a hash is stored, so it can't be shown again (you can
 rotate it any time, which invalidates the old one).
 
@@ -16,6 +17,17 @@ agentreplay doctor
 
 `doctor` verifies the key and endpoint and sends a test span (you'll see a
 `doctor-…` run in the dashboard). Run it first whenever nothing shows up.
+
+Open the agent's dashboard to browse its activity **hour by hour**: a 24-hour chart per day
+(times in your own timezone), a 7-day strip, and a page for every hour with the runs,
+tool/LLM calls, timings and errors in it.
+
+**Long-running agents** (servers, bots) keep one run id per process by default, so the hour
+pages still split their spans by time, but for a fresh, replayable run every hour use:
+
+```python
+agentreplay.init(run_window="hour")   # or AGENTREPLAY_RUN_WINDOW=hour
+```
 
 ## 2. Record an agent
 
@@ -43,6 +55,23 @@ def search_orders(customer_id: str) -> list[dict]:
     ...
 ```
 
+### Frameworks (what `init()` records without code changes)
+
+Run `agentreplay doctor --entrypoint myagent.main:run` to see which of these are
+installed in your environment and to check that replay can import your entrypoint.
+
+| You use | Recorded automatically | Add |
+|---|---|---|
+| `anthropic`, `openai` (incl. NVIDIA NIM / any OpenAI-compatible server) | every LLM call | `@agentreplay.tool` on your tool functions |
+| `litellm` | `completion` / `acompletion` | `@agentreplay.tool` on tools |
+| LangChain / LangGraph | every `BaseTool` run (tool spans, replay-mockable) | the callback handler below, for node spans |
+| CrewAI | every tool an agent runs; LLM calls via the provider SDK / LiteLLM | nothing. Call `init()` **before** building the Crew |
+| OpenAI Agents SDK | LLM calls | `@function_tool` **over** `@agentreplay.tool` |
+
+Call `agentreplay.init()` before the first LLM client call. Code that did
+`from litellm import completion` before `init()` keeps the unpatched function.
+Don't both auto-wrap and hand-decorate the same LangChain/CrewAI tool (you'd get two spans).
+
 ### LangGraph
 
 ```python
@@ -63,6 +92,25 @@ agentreplay.fail("refund issued without approval")   # explicit failure
 
 A failed run is classified automatically (MAST category, diagnosis, culprit
 span) and shown in the dashboard.
+
+### Record Claude Code itself
+
+Using Claude Code to build your project? Every prompt and tool call can be recorded
+as a run too (inspect it, classify failures). Claude Code is a separate process, so
+this uses its hooks rather than SDK patching:
+
+```bash
+export AGENTREPLAY_API_KEY=ar_...
+agentreplay claude-code install          # adds hooks to .claude/settings.local.json
+# restart Claude Code. Optional backfill of an old session:
+agentreplay claude-code import ~/.claude/projects/<project>/<session>.jsonl
+```
+
+Secrets (API keys, tokens, private keys) are scrubbed from tool output *before* it
+leaves your machine, and `AGENTREPLAY_CC_RECORD_PROMPTS=0` drops prompt text. That
+scrubbing is pattern matching, not a guarantee, so review before pointing it at
+sensitive repos. These runs are an audit trail, not strictly replayable (Claude Code's
+own model requests aren't exposed).
 
 ## 3. Protect user data
 
@@ -108,8 +156,9 @@ optional LLM-judge rubric). It fails until the bug is fixed.
 
 ## 6. Gate pull requests
 
-Promote a classified failure to a regression case and activate it (new cases
-start as `proposed` and never gate CI until activated):
+In the dashboard: open a failed run → **Gate pull requests** → enter the entrypoint →
+**Register case**, review the generated test, then **Activate**. New cases start as
+`proposed` and never gate CI until activated. The same from the API:
 
 ```bash
 curl -X POST "$AGENTREPLAY_ENDPOINT/v1/regression-cases" \
@@ -127,6 +176,41 @@ curl -X PATCH "$AGENTREPLAY_ENDPOINT/v1/regression-cases/<case_id>" \
 Each PR re-runs every active case 3 times against live LLM calls with tools
 mocked; P0 cases must pass 3/3, P1 2/3.
 
+## 7. Govern what your agent may do (optional)
+
+Give the agent an identity and a signed scope manifest; every tool call is checked
+against it, violations are denied, recorded, halt the run and lower the agent's trust score.
+
+```bash
+pip install 'agentreplay[controlplane]'
+agentreplay agent init support-bot --tools lookup_order,issue_refund --max-calls 20 --max-spend 5000
+```
+
+```python
+import agentreplay
+from controlplane.onboard import govern
+
+agentreplay.init()
+govern("support-bot",
+       allowed_tools=["lookup_order", "issue_refund"],
+       constraints={"max_tool_calls_per_task": 20, "max_spend_inr": 5000})
+```
+
+`govern()` is safe to call on every start: the agent's Ed25519 key lives in
+`~/.agentreplay/agents/<name>.json` (mode 0600, never uploaded; or set
+`AGENTREPLAY_AGENT_PRIVATE_KEY` in containers), a new manifest version is only
+published when the scope changes. Only tools wrapped by `@agentreplay.tool` (or the
+LangChain/CrewAI auto-wrap) can be enforced, and `allowed_tools` must use the recorded
+tool names. `agentreplay agent revoke <agent_id> <version>` stops running agents within seconds.
+`max_spend_inr` is in rupees and needs a `ToolBinding(amount_arg=...)` to know which
+argument is the amount.
+
+## Try it with no API key
+
+`python -m examples.byo_agent.demo` records and replays a plain tool-calling Anthropic
+agent offline (canned model responses); `examples/byo_agent/agent.py` is the template
+to copy: two lines of AgentReplay in an otherwise ordinary agent.
+
 ## Limits (hosted)
 
 - 1,000 spans per request, 5 MB per request body, one span ≤ 1 MB (larger
@@ -142,4 +226,5 @@ mocked; P0 cases must pass 3/3, P1 2/3.
 | Nothing in the dashboard | `agentreplay doctor`; check the right project is selected in the header |
 | `API key was rejected` on stderr | Key mistyped or rotated — rotate again on the Projects page |
 | `429` in stderr | You hit a rate limit; batches are dropped, not retried (v1) |
+| Generated test is red with `ConfigurationError` | Fixed in this version: tests no longer need credentials, upgrade the SDK |
 | Streaming calls show no output | Known limitation: streaming is recorded as a placeholder |

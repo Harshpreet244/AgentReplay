@@ -1,4 +1,5 @@
 import NextAuth from "next-auth";
+import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 
 import { postLoginEvent } from "@/lib/api";
@@ -14,8 +15,36 @@ const ALLOWED_EMAILS = process.env.AUTH_ALLOWED_EMAILS?.split(",")
   .map((email) => email.trim().toLowerCase())
   .filter(Boolean);
 
+/**
+ * Local-development test login. Enabled only outside production and only when
+ * both variables are set in the gitignored `.env.local`; the credentials live
+ * there, never in source.
+ */
+const DEV_LOGIN =
+  process.env.NODE_ENV !== "production" &&
+  process.env.AUTH_DEV_LOGIN_EMAIL &&
+  process.env.AUTH_DEV_LOGIN_PASSWORD
+    ? { email: process.env.AUTH_DEV_LOGIN_EMAIL.toLowerCase(), password: process.env.AUTH_DEV_LOGIN_PASSWORD }
+    : null;
+
+export const devLoginEnabled = DEV_LOGIN !== null;
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  providers: [Google],
+  providers: [
+    Google,
+    ...(DEV_LOGIN
+      ? [
+          Credentials({
+            credentials: { email: {}, password: {} },
+            authorize(input) {
+              const email = String(input?.email ?? "").trim().toLowerCase();
+              const matches = email === DEV_LOGIN.email && input?.password === DEV_LOGIN.password;
+              return matches ? { id: email, email, name: "Test user" } : null;
+            },
+          }),
+        ]
+      : []),
+  ],
   pages: {
     signIn: "/signin",
   },

@@ -50,3 +50,14 @@ def test_replay_mode_clears_active_flag_on_exception():
     assert _state.get_active_tool_replay_run() is None
     agentreplay.init(enabled=False)
     assert anthropic_patch._patched is True
+
+
+def test_init_imported_by_reference_is_still_suppressed_in_mock_tools_mode(monkeypatch):
+    """`from agentreplay import init` binds the original function, so wrapping the module attr isn't enough."""
+    from agentreplay import init as init_by_reference
+    from agentreplay.replay import mock_tools_mode
+
+    monkeypatch.delenv("AGENTREPLAY_API_KEY", raising=False)
+    with mock_tools_mode([]):
+        config = init_by_reference()  # no key, enabled=True by default -> would raise ConfigurationError
+    assert config.enabled is False

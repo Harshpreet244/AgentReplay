@@ -21,3 +21,5 @@ class Config:
     agent_version: Optional[str] = None
     framework: Optional[str] = None
     capture_nondeterminism: bool = False
+    # None (one run per init()) or "hour" (a new run id every UTC hour, for long-lived agents).
+    run_window: Optional[str] = None

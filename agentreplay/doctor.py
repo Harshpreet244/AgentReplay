@@ -89,3 +89,59 @@ def run_doctor(
         if client is None:
             http.close()
     return checks
+
+
+# (label, distribution name, what `agentreplay.init()` records for it)
+_FRAMEWORKS = (
+    ("Anthropic SDK", "anthropic", "LLM calls (messages.create, sync + async)"),
+    ("OpenAI SDK", "openai", "LLM calls (chat.completions, responses); also NVIDIA NIM and other OpenAI-compatible servers"),
+    ("LiteLLM", "litellm", "LLM calls (completion/acompletion) -- also what CrewAI uses for non-OpenAI/Anthropic models"),
+    ("LangChain", "langchain-core", "every BaseTool run as a tool span (add the LangGraph callback handler for node spans)"),
+    ("LangGraph", "langgraph", "node/state spans via AgentReplayCallbackHandler (see QUICKSTART)"),
+    ("CrewAI", "crewai", "every tool an agent runs; LLM calls via the provider SDK / LiteLLM"),
+    ("OpenAI Agents SDK", "openai-agents", "LLM calls; wrap tools with @agentreplay.tool UNDER @function_tool"),
+)
+
+
+def detect_frameworks() -> List[Check]:
+    """Which supported agent libraries are installed here, and what gets recorded for each."""
+    from importlib import metadata
+
+    found: List[Check] = []
+    for label, dist, covers in _FRAMEWORKS:
+        try:
+            version = metadata.version(dist)
+        except metadata.PackageNotFoundError:
+            continue
+        found.append(Check(label, True, f"{version} -- {covers}"))
+    if not found:
+        found.append(
+            Check("Agent libraries", False, "none of anthropic/openai/litellm/langchain/crewai found in this environment")
+        )
+    return found
+
+
+def check_entrypoint(spec: str) -> Check:
+    """Can `agentreplay replay` / a generated test import and call this entrypoint?"""
+    from .replay.runner import resolve_entrypoint
+
+    try:
+        func = resolve_entrypoint(spec)
+    except ValueError as exc:
+        return Check("Entrypoint", False, str(exc))
+    except Exception as exc:  # importing user code can raise anything
+        return Check("Entrypoint", False, f"importing '{spec}' raised {type(exc).__name__}: {exc}")
+    import inspect
+
+    try:
+        params = [
+            p for p in inspect.signature(func).parameters.values()
+            if p.default is inspect.Parameter.empty and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
+        ]
+    except (TypeError, ValueError):
+        params = []
+    if len(params) > 1:
+        names = ", ".join(p.name for p in params)
+        return Check("Entrypoint", False, f"requires {len(params)} arguments ({names}); it may take at most one (the recorded input)")
+    shape = "takes the recorded input" if params else "takes no arguments"
+    return Check("Entrypoint", True, f"{spec} is importable and callable ({shape})")

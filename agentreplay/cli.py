@@ -58,7 +58,7 @@ from .regression.gate import Verdict
 from .replay.exceptions import ReplayDivergence, ReplayedError, TraceFetchError
 from .replay.runner import replay_run, replay_run_from_file
 from .testgen.fixture import generate_fixture, generate_fixture_from_file
-from .doctor import run_doctor
+from .doctor import check_entrypoint, detect_frameworks, run_doctor
 from .testgen.generate import generate_test, generate_test_from_file
 from .version import __version__
 
@@ -73,6 +73,45 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     doctor_parser.add_argument("--endpoint", default=None, help="Ingest API base URL")
     doctor_parser.add_argument("--api-key", default=None, help="API key (default: $AGENTREPLAY_API_KEY)")
+    doctor_parser.add_argument(
+        "--entrypoint", default=None,
+        help="'module:function' of your agent -- also verify replay / generated tests can import and call it",
+    )
+
+    agent_parser = subparsers.add_parser(
+        "agent", help="Govern an agent: signed scope manifest, enforcement, revocation (needs agentreplay[controlplane])"
+    )
+    agent_sub = agent_parser.add_subparsers(dest="agent_command", required=True)
+    agent_init = agent_sub.add_parser("init", help="Create the agent's identity and publish its scope manifest")
+    agent_init.add_argument("name")
+    agent_init.add_argument("--tools", required=True, help="Comma-separated allowed tool names")
+    agent_init.add_argument("--max-spend", type=float, default=None, help="Spend cap per task (max_spend_inr)")
+    agent_init.add_argument("--max-calls", type=int, default=None, help="Max tool calls per task")
+    agent_init.add_argument("--max-bookings", type=int, default=None)
+    agent_init.add_argument("--geography", choices=["domestic"], default=None)
+    agent_list = agent_sub.add_parser("list", help="List agents in your project")
+    agent_revoke = agent_sub.add_parser("revoke", help="Revoke a manifest version (running agents halt within seconds)")
+    agent_revoke.add_argument("agent_id")
+    agent_revoke.add_argument("version", type=int)
+    for sub in (agent_init, agent_list, agent_revoke):
+        sub.add_argument("--endpoint", default=None)
+        sub.add_argument("--api-key", default=None)
+
+    cc_parser = subparsers.add_parser(
+        "claude-code", help="Record Claude Code sessions (prompts + every tool call) via hooks"
+    )
+    cc_sub = cc_parser.add_subparsers(dest="cc_command", required=True)
+    cc_install = cc_sub.add_parser("install", help="Add the recording hooks to Claude Code settings")
+    cc_install.add_argument("--scope", choices=["local", "project", "user"], default="local",
+                            help="local=.claude/settings.local.json (default, not committed), "
+                                 "project=.claude/settings.json, user=~/.claude/settings.json")
+    cc_uninstall = cc_sub.add_parser("uninstall", help="Remove the recording hooks")
+    cc_uninstall.add_argument("--scope", choices=["local", "project", "user"], default="local")
+    cc_sub.add_parser("hook", help="(internal) handle one Claude Code hook event from stdin")
+    cc_import = cc_sub.add_parser("import", help="Backfill a past session from its transcript .jsonl")
+    cc_import.add_argument("transcript", help="Path to ~/.claude/projects/<project>/<session>.jsonl")
+    cc_import.add_argument("--endpoint", default=None)
+    cc_import.add_argument("--api-key", default=None)
 
     replay_parser = subparsers.add_parser(
         "replay", help="Replay a recorded run locally (Mode A — CLAUDE.md §3.2)"
@@ -417,10 +456,108 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     checks = run_doctor(endpoint=args.endpoint, api_key=args.api_key)
     for check in checks:
         print(f"  {'OK  ' if check.ok else 'FAIL'}  {check.name}: {check.detail}")
+    print("\nWhat will be recorded in this environment:")
+    for check in detect_frameworks():
+        print(f"  {'OK  ' if check.ok else 'WARN'}  {check.name}: {check.detail}")
+    if args.entrypoint:
+        entry = check_entrypoint(args.entrypoint)
+        print(f"\n  {'OK  ' if entry.ok else 'FAIL'}  {entry.name}: {entry.detail}")
+        checks.append(entry)
     if all(c.ok for c in checks):
         print("\nAll good -- instrument your agent with agentreplay.init() and run it.")
         return 0
     print("\nSetup incomplete -- fix the FAIL above and re-run `agentreplay doctor`.", file=sys.stderr)
+    return 1
+
+
+def _cmd_agent(args: argparse.Namespace) -> int:
+    try:
+        from controlplane.client import ControlPlaneClient, ControlPlaneError
+        from controlplane.onboard import OnboardingError, govern
+    except ImportError as exc:
+        print(
+            f"agentreplay: governance needs the control plane extra ({exc}).\n"
+            "  pip install 'agentreplay[controlplane]'",
+            file=sys.stderr,
+        )
+        return 1
+    api_key = args.api_key or os.environ.get("AGENTREPLAY_API_KEY")
+    if not api_key:
+        print("agentreplay: set AGENTREPLAY_API_KEY or pass --api-key", file=sys.stderr)
+        return 1
+    client = ControlPlaneClient(api_key, args.endpoint or os.environ.get("AGENTREPLAY_ENDPOINT", DEFAULT_ENDPOINT))
+    try:
+        if args.agent_command == "list":
+            for a in client.list_agents():
+                print(f"{a['id']}  {a.get('name', '')}")
+            return 0
+        if args.agent_command == "revoke":
+            client.revoke_manifest(args.agent_id, args.version)
+            print(f"Revoked {args.agent_id} manifest v{args.version}")
+            return 0
+        constraints = {}
+        if args.max_spend is not None:
+            constraints["max_spend_inr"] = args.max_spend
+        if args.max_calls is not None:
+            constraints["max_tool_calls_per_task"] = args.max_calls
+        if args.max_bookings is not None:
+            constraints["max_bookings_per_task"] = args.max_bookings
+        if args.geography:
+            constraints["geography"] = args.geography
+        tools = [t.strip() for t in args.tools.split(",") if t.strip()]
+        governed = govern(args.name, allowed_tools=tools, constraints=constraints, client=client, install=False)
+    except (OnboardingError, ControlPlaneError) as exc:
+        print(f"agentreplay: {exc}", file=sys.stderr)
+        return 1
+    state = "published" if governed.published else "unchanged (already current)"
+    print(f"Agent {governed.name}: {governed.agent_id}\nManifest v{governed.manifest.version} {state}")
+    print(
+        "\nEnforce it in your agent process:\n\n"
+        "    import agentreplay\n    from controlplane.onboard import govern\n\n"
+        "    agentreplay.init()\n"
+        f"    govern({args.name!r}, allowed_tools={tools!r}, constraints={constraints!r})\n"
+    )
+    return 0
+
+
+def _cmd_claude_code(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from . import claude_code
+
+    if args.cc_command == "hook":
+        return claude_code.handle_hook(sys.stdin.read())
+    if args.cc_command in ("install", "uninstall"):
+        path = claude_code.settings_path(args.scope)
+        try:
+            changed = (
+                claude_code.install_hooks(path) if args.cc_command == "install" else claude_code.uninstall_hooks(path)
+            )
+        except ValueError as exc:
+            print(f"agentreplay: {exc}", file=sys.stderr)
+            return 1
+        verb = "Added" if args.cc_command == "install" else "Removed"
+        print(f"{verb} hooks ({', '.join(changed) or 'nothing to change'}) in {path}")
+        if args.cc_command == "install":
+            print(
+                "\nNext: export AGENTREPLAY_API_KEY=ar_... in the shell you start Claude Code from, "
+                "then restart Claude Code.\nSecrets are scrubbed from tool output before it leaves your "
+                "machine (best-effort); set AGENTREPLAY_CC_RECORD_PROMPTS=0 to also drop prompt text."
+            )
+        return 0
+    if args.cc_command == "import":
+        api_key = args.api_key or os.environ.get("AGENTREPLAY_API_KEY")
+        if not api_key:
+            print("agentreplay: set AGENTREPLAY_API_KEY or pass --api-key", file=sys.stderr)
+            return 1
+        endpoint = args.endpoint or os.environ.get("AGENTREPLAY_ENDPOINT", DEFAULT_ENDPOINT)
+        try:
+            result = claude_code.import_transcript(Path(args.transcript), endpoint=endpoint, api_key=api_key)
+        except (OSError, RuntimeError) as exc:
+            print(f"agentreplay: {exc}", file=sys.stderr)
+            return 1
+        print(f"Imported {result['spans']} spans as run {result['run_id']}")
+        return 0
     return 1
 
 
@@ -429,6 +566,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "doctor":
         return _cmd_doctor(args)
+    if args.command == "agent":
+        return _cmd_agent(args)
+    if args.command == "claude-code":
+        return _cmd_claude_code(args)
     if args.command == "replay":
         return _cmd_replay(args)
     if args.command == "fixture":

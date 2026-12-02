@@ -55,3 +55,26 @@ def test_cli_doctor_exit_code(monkeypatch, capsys):
     monkeypatch.delenv("AGENTREPLAY_API_KEY", raising=False)
     assert main(["doctor"]) == 1
     assert "AGENTREPLAY_API_KEY" in capsys.readouterr().out
+
+
+def test_detect_frameworks_reports_installed_libraries():
+    from agentreplay.doctor import detect_frameworks
+
+    names = {c.name for c in detect_frameworks()}
+    assert "Anthropic SDK" in names  # a dev dependency of this repo
+
+
+def test_check_entrypoint_validates_importability_and_arity(tmp_path, monkeypatch):
+    from agentreplay.doctor import check_entrypoint
+
+    (tmp_path / "myagent_ok.py").write_text("def run():\n    pass\ndef run_with(x):\n    pass\ndef bad(a, b):\n    pass\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    assert check_entrypoint("myagent_ok:run").ok
+    assert "recorded input" in check_entrypoint("myagent_ok:run_with").detail
+    too_many = check_entrypoint("myagent_ok:bad")
+    assert not too_many.ok and "at most one" in too_many.detail
+    assert not check_entrypoint("nope_missing:run").ok
+    assert not check_entrypoint("no-colon").ok
+    (tmp_path / "explodes.py").write_text("raise RuntimeError('boom at import')\n")
+    exploded = check_entrypoint("explodes:run")
+    assert not exploded.ok and "boom at import" in exploded.detail

@@ -79,6 +79,7 @@ def init(
     agent_version: Optional[str] = None,
     framework: Optional[str] = None,
     capture_nondeterminism: Optional[bool] = None,
+    run_window: Optional[str] = None,
 ) -> Config:
     """Initialize the AgentReplay SDK.
 
@@ -94,6 +95,10 @@ def init(
     `agent_version` isn't given (directly or via env var), it defaults to the
     current git SHA (best-effort, None if unavailable).
 
+    `run_window="hour"` (or AGENTREPLAY_RUN_WINDOW=hour) makes a long-lived agent
+    (a server, a bot) start a new run id every UTC hour, so each hour is its own
+    run in the dashboard and in replay. Default: one run per `init()`.
+
     `capture_nondeterminism` (default False, opt-in) monkeypatches
     `time`/`random`/`os.environ.get` to record each call as a
     `type="checkpoint"` span (CLAUDE.md §3.1#4) — see `agentreplay.nondeterminism`
@@ -105,6 +110,8 @@ def init(
     immediate export, or agentreplay.shutdown() to stop the background
     thread and flush what remains (also run automatically at interpreter exit).
     """
+    if _state.init_suppressed():
+        enabled = False  # replay / regression-test run: never record, never need credentials
     resolved_api_key = api_key or os.environ.get("AGENTREPLAY_API_KEY")
     resolved_project_id = project_id or os.environ.get("AGENTREPLAY_PROJECT_ID")
     resolved_endpoint = endpoint or os.environ.get("AGENTREPLAY_ENDPOINT", DEFAULT_ENDPOINT)
@@ -118,6 +125,10 @@ def init(
         if capture_nondeterminism is not None
         else os.environ.get("AGENTREPLAY_CAPTURE_NONDETERMINISM", "").lower() in ("1", "true", "yes")
     )
+
+    resolved_run_window = (run_window or os.environ.get("AGENTREPLAY_RUN_WINDOW") or "").strip().lower() or None
+    if resolved_run_window not in (None, "hour"):
+        raise ConfigurationError("run_window must be None or 'hour'")
 
     if enabled and not resolved_api_key:
         raise ConfigurationError(
@@ -136,6 +147,7 @@ def init(
         agent_version=resolved_agent_version,
         framework=resolved_framework,
         capture_nondeterminism=resolved_capture_nondeterminism,
+        run_window=resolved_run_window,
     )
     _state.set_config(config)
     _state.set_run_id(str(uuid.uuid4()))

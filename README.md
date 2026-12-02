@@ -61,8 +61,9 @@ review. See [NOTICE](NOTICE).
 
 Early alpha. The record → classify → replay → generate-test → CI-gate loop works
 end to end. Known limits: streaming responses are recorded as a placeholder
-(not assembled), Python only, and the dashboard has no UI yet for promoting a
-failure to a CI regression case (use the API; see QUICKSTART).
+(not assembled) and it is Python only. Recorded automatically: Anthropic, OpenAI
+(and compatible servers such as NIM), LiteLLM, LangChain/LangGraph tools, CrewAI
+tools, plus Claude Code sessions via hooks; see QUICKSTART for the exact coverage.
 
 ## Security
 

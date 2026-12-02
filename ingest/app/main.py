@@ -10,7 +10,7 @@ from . import models
 from .config import get_settings
 from .db import Base, engine
 from .limits import BodySizeLimitMiddleware
-from .routers import account, auth_events, evidence, govern, regression, runs, spans, usage
+from .routers import account, activity, auth_events, evidence, govern, regression, runs, spans, usage
 
 
 @asynccontextmanager
@@ -39,6 +39,7 @@ def create_app() -> FastAPI:
     app.include_router(account.router)
     app.include_router(spans.router)
     app.include_router(runs.router)
+    app.include_router(activity.router)
     app.include_router(regression.router)
     app.include_router(auth_events.router)
     app.include_router(usage.router)

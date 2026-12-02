@@ -13,7 +13,7 @@ export async function OpenIncidentsBanner() {
 
   let open: Awaited<ReturnType<typeof getIncidents>> = [];
   try {
-    open = await getIncidents(scope, { status: "open", limit: 5 });
+    open = await getIncidents(scope, { status: "open", limit: 100 });
   } catch (err) {
     console.error("[banner] failed to load incidents:", err);
   }

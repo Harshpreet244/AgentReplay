@@ -24,6 +24,7 @@ from .. import _state
 from ..fingerprint import compute_fingerprint
 from ..patching.common import build_request_payload
 from .exceptions import ReplayDivergence, ReplayedError, ReplayError
+from .init_guard import suppress_live_init
 from .reconstruct import reconstruct_response
 from .store import RecordedRun
 
@@ -81,6 +82,12 @@ _REPLAY_TARGETS: Tuple[Tuple[str, str, str, str, bool], ...] = (
     ),
 )
 
+# (module path, function name, call-site name, is_async) -- module-level functions, not class methods
+_MODULE_REPLAY_TARGETS: Tuple[Tuple[str, str, str, bool], ...] = (
+    ("litellm", "completion", "litellm.completion", False),
+    ("litellm", "acompletion", "litellm.completion", True),
+)
+
 _saved: Dict[str, Tuple[type, str, Any]] = {}
 _active = False
 
@@ -126,6 +133,18 @@ def _wrap_async(call_site: str, run: RecordedRun) -> Any:
     return patched
 
 
+def _unbound(method_style: Any) -> Any:
+    """Adapt a `patched(self, *a, **k)` replay wrapper to a plain module-level function.
+
+    For an async wrapper the call returns the coroutine, which the caller awaits as usual.
+    """
+
+    def func(*args: Any, **kwargs: Any) -> Any:
+        return method_style(None, *args, **kwargs)
+
+    return func
+
+
 def patch_for_replay(run: RecordedRun) -> None:
     """Monkey-patch every available LLM call site into replay mode for `run`.
 
@@ -151,6 +170,17 @@ def patch_for_replay(run: RecordedRun) -> None:
         wrapper = _wrap_async(call_site, run) if is_async else _wrap_sync(call_site, run)
         setattr(cls, method_name, wrapper)
 
+    for module_path, func_name, call_site, is_async in _MODULE_REPLAY_TARGETS:
+        try:
+            module = importlib.import_module(module_path)
+        except ImportError:
+            continue
+        if not hasattr(module, func_name):
+            continue
+        key = f"{module_path}.{func_name}"
+        _saved[key] = (module, func_name, getattr(module, func_name))
+        inner = _wrap_async(call_site, run) if is_async else _wrap_sync(call_site, run)
+        setattr(module, func_name, _unbound(inner))
     _active = True
 
 
@@ -201,9 +231,16 @@ def replay_mode(spans: Any) -> Iterator[ReplaySession]:
 
 @contextmanager
 def mock_tools_mode(spans: Any) -> Iterator[RecordedRun]:
+    """Mode B: tools served from the recording, LLM calls stay live.
+
+    The entrypoint's own `agentreplay.init()` is forced to `enabled=False` for the
+    duration (same as strict replay): a regression test must not need credentials, and
+    must never re-record itself as a new production run.
+    """
     run = RecordedRun(spans, span_type="tool")
     _state.set_active_tool_replay_run(run)
     try:
-        yield run
+        with suppress_live_init():
+            yield run
     finally:
         _state.set_active_tool_replay_run(None)

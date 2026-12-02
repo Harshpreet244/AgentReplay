@@ -1,6 +1,7 @@
 import { AlertTriangle } from "lucide-react";
 
-import { auth, signIn } from "@/auth";
+import { auth, devLoginEnabled, signIn } from "@/auth";
+import { Button } from "@/components/ui/button";
 import { GoogleSignInButton } from "@/components/google-signin-button";
 import { Logo, Wordmark } from "@/components/logo";
 import { redirect } from "next/navigation";
@@ -60,13 +61,46 @@ export default async function SignInPage({
             <GoogleSignInButton />
           </form>
 
+          {devLoginEnabled && (
+            <form
+              className="mt-4 space-y-2 border-t border-border pt-4"
+              action={async (data: FormData) => {
+                "use server";
+                await signIn("credentials", {
+                  email: data.get("email"),
+                  password: data.get("password"),
+                  redirectTo: callbackUrl || "/",
+                });
+              }}
+            >
+              <p className="text-center font-mono text-[0.7rem] text-muted-foreground">local test login</p>
+              <input
+                name="email"
+                type="email"
+                placeholder="email"
+                required
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              />
+              <input
+                name="password"
+                type="password"
+                placeholder="password"
+                required
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              />
+              <Button type="submit" size="lg" className="w-full">
+                Sign in
+              </Button>
+            </form>
+          )}
+
           {error && (
             <div className="mt-4 flex items-start gap-2 rounded-lg border border-status-failure/30 bg-status-failure/10 px-3 py-2 text-xs text-status-failure">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
               <span>
                 {error === "AccessDenied"
                   ? "This Google account isn't authorized to view this project."
-                  : "Sign-in failed. Please try again."}
+                  : "Sign-in failed. Check your details and try again."}
               </span>
             </div>
           )}

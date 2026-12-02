@@ -27,6 +27,17 @@ except ImportError:
     openai_responses = None
 
 
+def _unpatch_optional_frameworks() -> None:
+    """litellm / LangChain / CrewAI patches are module-level too: undo them between tests."""
+    from agentreplay.adapters import crewai as crewai_adapter
+    from agentreplay.adapters import langchain as langchain_adapter
+    from agentreplay.patching import litellm_patch
+
+    litellm_patch.unpatch_litellm()
+    langchain_adapter.unpatch_langchain_tools()
+    crewai_adapter.unpatch_crewai_tools()
+
+
 def _no_network_handler(request: httpx.Request) -> httpx.Response:
     return httpx.Response(202)
 
@@ -100,6 +111,7 @@ def _agentreplay_clean_state(monkeypatch):
     anthropic_patch._patched = False
     openai_patch._patched = False
     responses_patch._patched = False
+    _unpatch_optional_frameworks()
 
     for fn in nondeterminism._TIME_FUNCS:
         setattr(time, fn, nondeterminism_pristine[("time", fn)])

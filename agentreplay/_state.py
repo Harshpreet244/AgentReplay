@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import threading
+import time
+import uuid
 from typing import Any, Dict, List, Optional
 
 from .config import Config
@@ -68,6 +70,11 @@ def get_run_id() -> str:
         raise ConfigurationError(
             "agentreplay is not initialized. Call agentreplay.init() first."
         )
+    if _config is not None and _config.run_window == "hour":
+        # A long-lived process gets a fresh, stable run id every UTC hour, so each
+        # hour is its own run: uuid5 of (process run id, hour) -> no state to rotate.
+        hour = int(time.time() // 3600)
+        return str(uuid.uuid5(uuid.UUID(_run_id), f"hour:{hour}"))
     return _run_id
 
 
@@ -79,6 +86,21 @@ def set_exporter(exporter: Optional[BackgroundExporter]) -> None:
 
 def get_exporter() -> Optional[BackgroundExporter]:
     return _exporter
+
+
+# While > 0 (replay / regression-test runs), `agentreplay.init()` is forced to enabled=False,
+# even when the caller imported `init` by reference (`from agentreplay import init`).
+_init_suppress_depth = 0
+
+
+def suppress_init(delta: int) -> None:
+    global _init_suppress_depth
+    with _lock:
+        _init_suppress_depth = max(0, _init_suppress_depth + delta)
+
+
+def init_suppressed() -> bool:
+    return _init_suppress_depth > 0
 
 
 def set_active_tool_replay_run(run: Optional[Any]) -> None:
@@ -155,8 +177,9 @@ def next_nondeterminism_seq(name: str) -> int:
 def reset() -> None:
     """Clear global state. Intended for tests."""
     global _config, _run_id, _exporter, _active_tool_replay_run
-    global _active_policy_replay_run, _tool_guard
+    global _active_policy_replay_run, _tool_guard, _init_suppress_depth
     with _lock:
+        _init_suppress_depth = 0
         if _exporter is not None:
             _exporter.shutdown()
         _config = None

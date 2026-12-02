@@ -36,7 +36,7 @@ export function Quickstart({
           Record your first run
         </CardTitle>
         <p className="text-xs text-muted-foreground">
-          Project <span className="font-mono text-foreground">{projectName}</span>
+          Agent <span className="font-mono text-foreground">{projectName}</span>
           {keyPrefix && (
             <>
               {" "}
@@ -54,7 +54,7 @@ export function Quickstart({
         <p className="text-xs text-muted-foreground">
           Lost your key? Keys are shown only once —{" "}
           <a href="/projects" className="underline underline-offset-2 hover:text-foreground">
-            rotate it on the Projects page
+            rotate it on the API keys page
           </a>
           .
         </p>

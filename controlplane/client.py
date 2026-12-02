@@ -63,6 +63,12 @@ class ControlPlaneClient:
     def publish_manifest(self, manifest: ScopeManifest) -> dict:
         return self._request("POST", f"/v1/agents/{manifest.agent_id}/manifests", json={"manifest": manifest.to_dict()})
 
+    def list_agents(self) -> List[dict]:
+        return self._request("GET", "/v1/agents")
+
+    def list_manifests(self, agent_id: str) -> List[dict]:
+        return self._request("GET", f"/v1/agents/{agent_id}/manifests")
+
     def current_manifest(self, agent_id: str) -> Optional[ScopeManifest]:
         data = self._request("GET", f"/v1/agents/{agent_id}/manifest", ok_404=True)
         return ScopeManifest.from_dict(data["manifest"]) if data else None

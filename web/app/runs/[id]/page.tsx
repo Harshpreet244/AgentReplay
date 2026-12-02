@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { DiagnosisCard } from "@/components/diagnosis-card";
 import { GenerateTestCard } from "@/components/generate-test-card";
 import { HaltedBanner } from "@/components/halted-banner";
+import { PromoteCaseCard } from "@/components/promote-case-card";
 import { RunHeader } from "@/components/run-header";
 import { RunStats } from "@/components/run-stats";
 import { SpanTimeline } from "@/components/span-timeline";
@@ -44,6 +45,7 @@ export default async function RunDetailPage({
       {run.status === "halted" && <HaltedBanner spans={run.spans} incident={incident} />}
       {run.status === "failure" && <DiagnosisCard run={run} />}
       {run.status === "failure" && <GenerateTestCard runId={run.id} />}
+      {run.status === "failure" && <PromoteCaseCard runId={run.id} />}
       <RunStats spans={run.spans} />
       <SpanTimeline nodes={tree} spans={run.spans} culpritSpanId={culpritSpanId} />
     </main>

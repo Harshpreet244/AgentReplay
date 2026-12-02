@@ -22,7 +22,13 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 
 DEFAULT_TTL = timedelta(days=30)
-KNOWN_CONSTRAINTS = {"max_spend_inr": (int, float), "max_bookings_per_task": (int,), "geography": (str,)}
+KNOWN_CONSTRAINTS = {
+    "max_spend_inr": (int, float),
+    "max_bookings_per_task": (int,),
+    "geography": (str,),
+    # domain-neutral: caps allowed tool calls per task, whatever the tools do
+    "max_tool_calls_per_task": (int,),
+}
 
 
 class ManifestError(Exception):

@@ -12,18 +12,18 @@ export default async function ProjectsPage() {
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-6 py-10">
       <div>
         <h1 className="text-lg font-semibold">
-          {projects.length === 0 ? "Create your first project" : "Projects"}
+          {projects.length === 0 ? "Register your first agent" : "Agents & API keys"}
         </h1>
         <p className="text-sm text-muted-foreground">
           {projects.length === 0
-            ? "A project groups the runs from one agent and gets its own API key. Create one to start recording."
-            : "Each project has its own API key and its own runs. Only you can see them."}
+            ? "Each registered agent gets its own API key and its own hour-by-hour dashboard."
+            : "Each agent has its own API key and its own runs. Only you can see them."}
         </p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>{projects.length === 0 ? "Name your project" : "New project"}</CardTitle>
+          <CardTitle>{projects.length === 0 ? "Name your agent" : "Register an agent"}</CardTitle>
         </CardHeader>
         <CardContent>
           <CreateProjectForm firstProject={projects.length === 0} />

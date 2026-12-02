@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import Image from "next/image";
-import { Bot, FolderKanban, LogOut, Scale, ShieldAlert, Users } from "lucide-react";
+import { Bot, FolderKanban, LayoutDashboard, LogOut, Scale, ShieldAlert, Users } from "lucide-react";
 
 import { auth, signOut } from "@/auth";
 import { Logo, Wordmark } from "@/components/logo";
@@ -37,9 +37,13 @@ export async function SiteHeader() {
           </Link>
           {email && (
             <>
+              <Link href="/" className="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
+                <LayoutDashboard className="size-3.5" />
+                My agents
+              </Link>
               <Link href="/agents" className="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
                 <Bot className="size-3.5" />
-                Agents
+                Identities
               </Link>
               <Link href="/incidents" className="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
                 <ShieldAlert className="size-3.5" />
@@ -57,7 +61,7 @@ export async function SiteHeader() {
               className="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
             >
               <FolderKanban className="size-3.5" />
-              Projects
+              API keys
             </Link>
           )}
           {isAdminEmail(email) && (

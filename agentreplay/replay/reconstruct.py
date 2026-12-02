@@ -31,10 +31,17 @@ def _openai_response(output: dict) -> Any:
     return Response.model_validate(output)
 
 
+def _litellm_response(output: dict) -> Any:
+    from litellm import ModelResponse
+
+    return ModelResponse(**output)
+
+
 _RECONSTRUCTORS: Dict[str, Callable[[dict], Any]] = {
     "anthropic.messages.create": _anthropic_message,
     "openai.chat.completions.create": _openai_chat_completion,
     "openai.responses.create": _openai_response,
+    "litellm.completion": _litellm_response,
 }
 
 
