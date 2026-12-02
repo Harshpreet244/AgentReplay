@@ -12,3 +12,7 @@ paths = [
   '''examples/byo_agent/agent\.py''',
   '''\.env\.example$''',
 ]
+# Exact fake keys used in tests/test_doctor.py (narrower than allow-listing the file).
+regexes = [
+  '''ar_(testkey|bad_key)_12345''',
+]
