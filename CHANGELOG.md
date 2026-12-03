@@ -13,3 +13,8 @@ All notable changes are documented here. Format based on
 
 ### Changed
 - CI pinned to `ubuntu-24.04` (Python 3.9 is unavailable on `ubuntu-latest`).
+
+### Fixed
+- Dashboard: hourly and daily windows now follow the viewer's IANA timezone, so
+  days that cross a daylight-saving change show 23 or 25 hours with no missing
+  or duplicated hour (#148).
