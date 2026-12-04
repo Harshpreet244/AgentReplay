@@ -64,7 +64,14 @@ def run_gate(
 
     return GateRunOutcome(case_results=case_results, report=report, report_errors=report_errors)
 
-
+def _escape_table_cell(value: str) -> str:
+    """Escape pipes and collapse line breaks so Markdown table rows stay intact."""
+    return (
+        value.replace("\r\n", " ")
+        .replace("\n", " ")
+        .replace("\r", " ")
+        .replace("|", "\\|")
+    )
 def render_markdown_report(outcome: GateRunOutcome) -> str:
     lines = [
         f"## AgentReplay regression gate — {_VERDICT_ICON[outcome.report.overall]} `{outcome.report.overall.value}`",
@@ -74,8 +81,9 @@ def render_markdown_report(outcome: GateRunOutcome) -> str:
     ]
     for cv in outcome.report.case_verdicts:
         lines.append(
-            f"| {cv.priority} | {cv.title} | {cv.passes}/{cv.trials} | "
-            f"{_VERDICT_ICON[cv.verdict]} {cv.verdict.value} | {cv.reason} |"
+            f"| {_escape_table_cell(cv.priority)} | {_escape_table_cell(cv.title)} | "
+            f"{cv.passes}/{cv.trials} | "
+            f"{_VERDICT_ICON[cv.verdict]} {cv.verdict.value} | {_escape_table_cell(cv.reason)} |"
         )
 
     if not outcome.report.case_verdicts:
