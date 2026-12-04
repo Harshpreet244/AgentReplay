@@ -12,7 +12,7 @@ from typing import List, Optional
 from ..replay.exceptions import TraceFetchError
 from .client import fetch_active_cases, report_result
 from .gate import DEFAULT_THRESHOLDS, GateReport, Verdict, evaluate_gate
-from .runner import CaseRunResult, run_case
+from .runner import CaseRunResult, run_case, validate_trials
 
 _VERDICT_ICON = {
     Verdict.PASS: "✅",
@@ -37,10 +37,12 @@ def run_gate(
     agent_version: Optional[str] = None,
     thresholds: Optional[dict] = None,
 ) -> GateRunOutcome:
-    """Raises `TraceFetchError` only if fetching the case list itself fails.
+    """Raises `ValueError` if `trials < 1` before touching the network.
+    Raises `TraceFetchError` only if fetching the case list itself fails.
     Reporting each result back is best-effort — failures land in `report_errors`
     rather than affecting the already-decided verdict.
     """
+    validate_trials(trials)
     cases = fetch_active_cases(endpoint=endpoint, api_key=api_key, status="active")
 
     case_results = [run_case(case, trials=trials) for case in cases]

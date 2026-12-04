@@ -82,3 +82,20 @@ def test_render_markdown_report_handles_no_active_cases():
     )
     report_md = ci_module.render_markdown_report(outcome)
     assert "no active regression cases" in report_md
+
+
+@pytest.mark.parametrize("bad_trials", [0, -1, -3, False])
+def test_run_gate_rejects_nonpositive_trials_before_fetching(monkeypatch, bad_trials):
+    called = False
+
+    def _should_not_fetch(**kw):
+        nonlocal called
+        called = True
+        return []
+
+    monkeypatch.setattr(ci_module, "fetch_active_cases", _should_not_fetch)
+
+    with pytest.raises(ValueError, match="positive integer"):
+        ci_module.run_gate(endpoint="http://x", api_key="k", trials=bad_trials)
+
+    assert called is False
