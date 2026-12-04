@@ -55,6 +55,7 @@ from typing import Optional, Sequence
 from .config import DEFAULT_ENDPOINT
 from .regression.ci import run_gate, render_markdown_report
 from .regression.gate import Verdict
+from .regression.runner import validate_trials
 from .replay.exceptions import ReplayDivergence, ReplayedError, TraceFetchError
 from .replay.runner import replay_run, replay_run_from_file
 from .testgen.fixture import generate_fixture, generate_fixture_from_file
@@ -417,6 +418,12 @@ def _cmd_generate_test(args: argparse.Namespace) -> int:
 
 
 def _cmd_ci_gate(args: argparse.Namespace) -> int:
+    try:
+        validate_trials(args.trials)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
     endpoint = args.endpoint or os.environ.get("AGENTREPLAY_ENDPOINT", DEFAULT_ENDPOINT)
     api_key = args.api_key or os.environ.get("AGENTREPLAY_API_KEY")
     if not api_key:
