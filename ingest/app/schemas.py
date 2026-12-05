@@ -238,6 +238,7 @@ class RegisterResultRequest(BaseModel):
     passes: int
     verdict: str
     details: List[TestResultTrialOut] = []
+    execution_id: Optional[str] = Field(default=None, max_length=128)
 
 
 class TestResultOut(BaseModel):
